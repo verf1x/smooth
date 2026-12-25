@@ -46,20 +46,19 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn liquid(gfx: &Gfx, area: (f32,f32), dark: bool) -> Result<Frame> {
+    pub fn liquid(gfx: &Gfx, area: (f32, f32), dark: bool) -> Result<Frame> {
         let c = &gfx.compositor;
-        let f = Frame::new(gfx,area,0.0,Color::WHITE)?;
+        let f = Frame::new(gfx, area, 0.0, Color::WHITE)?;
         let tint = if dark { Color::WHITE } else { Color::BLACK };
         let b = c.CreateLinearGradientBrush()?;
-        b.SetStartPoint(v2(0.0,0.0))?;
-        b.SetEndPoint(v2(0.12,1.0))?;
-        for (t,col) in [(0.0,Color::WHITE.alpha(0.24)),(0.28,tint.alpha(0.085)),
-            (0.74,tint.alpha(0.055)),(1.0,Color::WHITE.alpha(0.15))] {
-            b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(t,ui_color(col))?)?;
+        b.SetStartPoint(v2(0.0, 0.0))?;
+        b.SetEndPoint(v2(0.12, 1.0))?;
+        for (t, col) in [(0.0, Color::WHITE.alpha(0.24)), (0.28, tint.alpha(0.085)), (0.74, tint.alpha(0.055)), (1.0, Color::WHITE.alpha(0.15))] {
+            b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(t, ui_color(col))?)?;
         }
         f.shape.SetFillBrush(&b)?;
         f.shape.SetStrokeThickness(0.55)?;
-        f.shape.SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(Color::WHITE.alpha(if dark {0.15} else {0.28})))?)?;
+        f.shape.SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(Color::WHITE.alpha(if dark { 0.15 } else { 0.28 })))?)?;
         Ok(f)
     }
     /// `line`: thickness of the outline; 0 for a filled highlight.

@@ -573,7 +573,7 @@ impl Overlay {
     /// The pointer is over the apps, at `x` in units of the interface, or no longer there.
     pub fn magnify(&self, x: Option<f32>, motion: Motion) {
         if let Some(s) = self.surface(Slot::Bar(Island::Apps)) {
-            let _ = s.page.refract(x.map(|a| a-s.rect.x));
+            let _ = s.page.refract(x.map(|a| a - s.rect.x));
         }
         let _ = match x {
             Some(x) => {
@@ -586,7 +586,7 @@ impl Overlay {
     }
     pub fn lens_to(&self, x: f32) {
         if let Some(s) = self.surface(Slot::Bar(Island::Apps)) {
-            let _ = s.page.refract(Some(x-s.rect.x));
+            let _ = s.page.refract(Some(x - s.rect.x));
         }
         let left = self.island(Island::Apps).map_or(0.0, |r| r.x);
         let _ = self.lens.follow((x - left) * self.scale);

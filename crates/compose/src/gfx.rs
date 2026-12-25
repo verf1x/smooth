@@ -192,7 +192,7 @@ impl Layer {
 
 // Preserve the unmodified pixels while a pointer moves over the surface.
 // Only the union of the old and new lens footprints is uploaded each frame.
-type LensPoint = (f32,f32,f32);
+type LensPoint = (f32, f32, f32);
 #[derive(Default)]
 struct LensCache {
     clean: Vec<u8>,
@@ -201,56 +201,59 @@ struct LensCache {
 
 /// Radial dispersion on premultiplied BGRA, with a neutral centre and rim.
 #[inline]
-pub fn prism(src: &[u8], w: usize, h: usize, i: usize, j: usize,
-             dx: f32, dy: f32, r2: f32, power: f32, strength: f32) -> [u8;4] {
-    let split = strength * r2 * (1.0-r2);
-    let mut channels = [0.0f32;3];
-    let mut coverage = [0.0f32;3];
+pub fn prism(src: &[u8], w: usize, h: usize, i: usize, j: usize, dx: f32, dy: f32, r2: f32, power: f32, strength: f32) -> [u8; 4] {
+    let split = strength * r2 * (1.0 - r2);
+    let mut channels = [0.0f32; 3];
+    let mut coverage = [0.0f32; 3];
     let mut alpha = 0.0f32;
     for c in 0..3 {
-        let factor = power + (1.0-c as f32)*split;
-        let u = (i as f32-dx*factor).clamp(0.0,(w-1) as f32);
-        let v = (j as f32-dy*factor).clamp(0.0,(h-1) as f32);
-        let (a,b) = (u as usize,v as usize);
-        let (fx,fy) = (u.fract(),v.fract());
-        let p = (b*w+a)*4;
-        let q = (b*w+(a+1).min(w-1))*4;
-        let step = if b+1<h {w*4} else {0};
-        let sample = |n:usize| {
-            let row = |s:usize| src[p+s+n] as f32*(1.0-fx)+src[q+s+n] as f32*fx;
-            row(0)*(1.0-fy)+row(step)*fy
+        let factor = power + (1.0 - c as f32) * split;
+        let u = (i as f32 - dx * factor).clamp(0.0, (w - 1) as f32);
+        let v = (j as f32 - dy * factor).clamp(0.0, (h - 1) as f32);
+        let (a, b) = (u as usize, v as usize);
+        let (fx, fy) = (u.fract(), v.fract());
+        let p = (b * w + a) * 4;
+        let q = (b * w + (a + 1).min(w - 1)) * 4;
+        let step = if b + 1 < h { w * 4 } else { 0 };
+        let sample = |n: usize| {
+            let row = |s: usize| src[p + s + n] as f32 * (1.0 - fx) + src[q + s + n] as f32 * fx;
+            row(0) * (1.0 - fy) + row(step) * fy
         };
         channels[c] = sample(c);
         coverage[c] = sample(3);
         alpha = alpha.max(coverage[c]);
     }
     // A single coverage value is shared by all three bands in the compositor.
-    let mut out = [0;4];
+    let mut out = [0; 4];
     for c in 0..3 {
-        out[c] = (channels[c] + (alpha-coverage[c])*0.47).min(alpha).round() as u8;
+        out[c] = (channels[c] + (alpha - coverage[c]) * 0.47).min(alpha).round() as u8;
     }
     out[3] = alpha.round() as u8;
     out
 }
 
-fn lens_pixels(src:&[u8], stride:usize, height:usize, bounds:(usize,usize,usize,usize), lens:Option<LensPoint>) -> Vec<u8> {
-    let (left,top,right,bottom) = bounds;
-    let mut dst = Vec::with_capacity((right-left)*(bottom-top)*4);
+fn lens_pixels(src: &[u8], stride: usize, height: usize, bounds: (usize, usize, usize, usize), lens: Option<LensPoint>) -> Vec<u8> {
+    let (left, top, right, bottom) = bounds;
+    let mut dst = Vec::with_capacity((right - left) * (bottom - top) * 4);
     for j in top..bottom {
-        let start = (j*stride+left)*4;
-        dst.extend_from_slice(&src[start..start+(right-left)*4]);
-        let Some((x,y,r)) = lens else {continue};
-        let dy = j as f32 + 0.5-y;
-        if dy.abs()>=r {continue}
-        for i in left.max((x-r) as usize)..right.min((x+r).ceil() as usize) {
-            let dx = i as f32 + 0.5-x;
-            let r2 = (dx*dx+dy*dy)/(r*r);
-            if r2>=1.0 {continue}
+        let start = (j * stride + left) * 4;
+        dst.extend_from_slice(&src[start..start + (right - left) * 4]);
+        let Some((x, y, r)) = lens else { continue };
+        let dy = j as f32 + 0.5 - y;
+        if dy.abs() >= r {
+            continue;
+        }
+        for i in left.max((x - r) as usize)..right.min((x + r).ceil() as usize) {
+            let dx = i as f32 + 0.5 - x;
+            let r2 = (dx * dx + dy * dy) / (r * r);
+            if r2 >= 1.0 {
+                continue;
+            }
             // Keep the text legible at the centre, with a continuous return at the rim.
-            let power = (1.0-r2)*(0.30+0.39*r2);
-            let offset=((j-top)*(right-left)+i-left)*4;
-            let pixel=prism(src,stride,height,i,j,dx,dy,r2,power,0.43);
-            dst[offset..offset+4].copy_from_slice(&pixel);
+            let power = (1.0 - r2) * (0.30 + 0.39 * r2);
+            let offset = ((j - top) * (right - left) + i - left) * 4;
+            let pixel = prism(src, stride, height, i, j, dx, dy, r2, power, 0.43);
+            dst[offset..offset + 4].copy_from_slice(&pixel);
         }
     }
     dst
@@ -258,52 +261,86 @@ fn lens_pixels(src:&[u8], stride:usize, height:usize, bounds:(usize,usize,usize,
 
 impl Layer {
     pub fn clear_lens(&self) -> Result<()> {
-        self.lens(None,1.0,false,|_|{})
+        self.lens(None, 1.0, false, |_| {})
     }
-    pub fn lens(&self, point:Option<LensPoint>, k:f32, shine:bool, draw:impl FnOnce(&mut Painter)) -> Result<()> {
+    pub fn lens(&self, point: Option<LensPoint>, k: f32, shine: bool, draw: impl FnOnce(&mut Painter)) -> Result<()> {
+        use smooth_shapes::{color::Color, rect};
         use windows::Win32::Foundation::RECT;
-        use smooth_shapes::{rect,color::Color};
-        let (w,h) = self.size.get();
-        if w<1 || h<1 || self.stale(){return Ok(())}
-        let mut cache=self.lens_cache.borrow_mut();
-        let point=point.filter(|&(x,y,r)|r>0.0 && x+r>0.0 && y+r>0.0 && x-r<w as f32 && y-r<h as f32);
-        if point==cache.last {return Ok(())}
-        let mut area=RECT{left:w,top:h,right:0,bottom:0};
-        for (x,y,r) in [cache.last,point].into_iter().flatten(){
-            area.left=area.left.min((x-r-2.0).floor() as i32).max(0);
-            area.top=area.top.min((y-r-2.0).floor() as i32).max(0);
-            area.right=area.right.max((x+r+2.0).ceil() as i32).min(w);
-            area.bottom=area.bottom.max((y+r+2.0).ceil() as i32).min(h);
+        let (w, h) = self.size.get();
+        if w < 1 || h < 1 || self.stale() {
+            return Ok(());
         }
-        let (pw,ph)=((area.right-area.left) as u32,(area.bottom-area.top) as u32);
-        if cache.clean.is_empty(){
-            cache.clean=self.gfx.offscreen(w as u32,h as u32,k,draw)?;
+        let mut cache = self.lens_cache.borrow_mut();
+        let point = point.filter(|&(x, y, r)| r > 0.0 && x + r > 0.0 && y + r > 0.0 && x - r < w as f32 && y - r < h as f32);
+        if point == cache.last {
+            return Ok(());
         }
-        let pixels=lens_pixels(&cache.clean,w as usize,h as usize,(area.left as usize,area.top as usize,area.right as usize,area.bottom as usize),point);
-        let slot=self.surface.borrow();
-        let Some(surface)=slot.as_ref() else {return Ok(())};
-        let interop:ICompositionDrawingSurfaceInterop=surface.cast()?;
+        let mut area = RECT { left: w, top: h, right: 0, bottom: 0 };
+        for (x, y, r) in [cache.last, point].into_iter().flatten() {
+            area.left = area.left.min((x - r - 2.0).floor() as i32).max(0);
+            area.top = area.top.min((y - r - 2.0).floor() as i32).max(0);
+            area.right = area.right.max((x + r + 2.0).ceil() as i32).min(w);
+            area.bottom = area.bottom.max((y + r + 2.0).ceil() as i32).min(h);
+        }
+        let (pw, ph) = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
+        if cache.clean.is_empty() {
+            cache.clean = self.gfx.offscreen(w as u32, h as u32, k, draw)?;
+        }
+        let pixels = lens_pixels(&cache.clean, w as usize, h as usize, (area.left as usize, area.top as usize, area.right as usize, area.bottom as usize), point);
+        let slot = self.surface.borrow();
+        let Some(surface) = slot.as_ref() else { return Ok(()) };
+        let interop: ICompositionDrawingSurfaceInterop = surface.cast()?;
         unsafe {
-            let mut at=POINT::default();
-            let dc:ID2D1DeviceContext=interop.BeginDraw(Some(&area),&mut at)?;
-            dc.SetDpi(96.0,96.0);
-            let m=Matrix3x2{M11:1.0,M12:0.0,M21:0.0,M22:1.0,M31:at.x as f32,M32:at.y as f32};
+            let mut at = POINT::default();
+            let dc: ID2D1DeviceContext = interop.BeginDraw(Some(&area), &mut at)?;
+            dc.SetDpi(96.0, 96.0);
+            let m = Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: at.x as f32, M32: at.y as f32 };
             {
-                let mut p=Painter::new(&dc,&self.gfx,m,1.0,(pw as f32,ph as f32));
+                let mut p = Painter::new(&dc, &self.gfx, m, 1.0, (pw as f32, ph as f32));
                 p.clip(p.area());
                 dc.Clear(None);
-                p.raw(pw,ph,&pixels);
-                if let Some((x,y,r))=point.filter(|_|shine) {
-                    let circle=rect(x-r-area.left as f32,y-r-area.top as f32,2.0*r,2.0*r);
-                    let white=Color::WHITE;
-                    p.fill_gradient(circle,r,&[(0.0,white.alpha(0.105)),(0.38,white.alpha(0.012)),(0.75,white.alpha(0.0)),(1.0,white.alpha(0.058))],false);
-                    p.stroke(circle,r,0.6,white.alpha(0.24));
+                p.raw(pw, ph, &pixels);
+                if let Some((x, y, r)) = point.filter(|_| shine) {
+                    let circle = rect(x - r - area.left as f32, y - r - area.top as f32, 2.0 * r, 2.0 * r);
+                    let white = Color::WHITE;
+                    p.fill_gradient(circle, r, &[(0.0, white.alpha(0.105)), (0.38, white.alpha(0.012)), (0.75, white.alpha(0.0)), (1.0, white.alpha(0.058))], false);
+                    p.stroke(circle, r, 0.6, white.alpha(0.24));
                 }
             }
             interop.EndDraw()?;
         }
-        cache.last=point;
-        if point.is_none(){cache.clean.clear();}
+        cache.last = point;
+        if point.is_none() {
+            cache.clean.clear();
+        }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod lens_tests {
+    use super::lens_pixels;
+
+    #[test]
+    fn lens_separates_colors_only_inside_the_circle() {
+        let src: Vec<u8> = (0..64 * 64).flat_map(|i| if i % 12 < 5 { [255; 4] } else { [0; 4] }).collect();
+        let dst = lens_pixels(&src, 64, 64, (0, 0, 64, 64), Some((32.5, 32.5, 28.0)));
+        let mut colored = false;
+        for (i, p) in dst.chunks_exact(4).enumerate() {
+            let (x, y) = ((i % 64) as i32 - 32, (i / 64) as i32 - 32);
+            if x * x + y * y >= 28 * 28 || (x, y) == (0, 0) {
+                assert_eq!(p, &src[i * 4..i * 4 + 4]);
+            }
+            assert!(p[..3].iter().all(|&v| v <= p[3]));
+            colored |= p[0] != p[2];
+        }
+        assert!(colored);
+    }
+
+    #[test]
+    fn leaving_a_scrolled_tile_restores_its_original_pixels() {
+        let src: Vec<u8> = (0..128).collect();
+        let dst = lens_pixels(&src, 8, 4, (2, 1, 6, 3), None);
+        assert_eq!(dst, [&src[40..56], &src[72..88]].concat());
     }
 }

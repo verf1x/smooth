@@ -125,7 +125,7 @@ impl App {
                         let place = *place;
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
-                        self.screens[n].magnify(None,self.motion);
+                        self.screens[n].magnify(None, self.motion);
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
@@ -221,10 +221,8 @@ impl App {
         if let (true, Some((x, _))) = (over_apps, at) {
             self.screens[n].lens_to(x);
         }
-        if let (Some((_,slot,_)),Some((x,y)))=(hit,at) {
-            let _=self.screens[n].with(&self.st,self.motion,slot,|cx,s| {
-                s.page.pointer_lens(cx,&s.what,Some((x-s.rect.x,y-s.rect.y)))
-            });
+        if let (Some((_, slot, _)), Some((x, y))) = (hit, at) {
+            let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.pointer_lens(cx, &s.what, Some((x - s.rect.x, y - s.rect.y))));
         }
         if hit == self.hover {
             return;
@@ -234,8 +232,8 @@ impl App {
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
                 let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| {
-                    let _=s.page.pointer_lens(cx,&s.what,None);
-                    s.page.hover(cx,None)
+                    let _ = s.page.pointer_lens(cx, &s.what, None);
+                    s.page.hover(cx, None)
                 });
                 if let Slot::Bar(i) = slot {
                     self.screens[k].lift(&self.st, i, false, self.motion);

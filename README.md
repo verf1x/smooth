@@ -1,3 +1,28 @@
+# Smooth · Liquid Glass
+
+This Windows 11 fork is based on [Smooth v0.4.1](https://github.com/fursonek/smooth/tree/v0.4.1). The changes live on the **liquid-glass** branch.
+
+Move the pointer across the app bar to see a lens bend nearby icons and split their colors. The lens also follows the pointer over text and icons in Start, Quick Settings and scrolling menus. Expanded panels use stronger background blur for readability. The floating bar keeps its lighter tint and has no outer shadow.
+
+The lens samples content drawn by Smooth. It does not distort other applications behind the bar. Desktop window borders and gaps are separate Windhawk settings and are outside this fork.
+
+## Build and try it
+
+On Windows 11 x64, install [Rust](https://rustup.rs) with the MSVC toolchain and Visual Studio C++ Build Tools with a Windows SDK. Run these commands from a new PowerShell window.
+
+```powershell
+git clone --branch liquid-glass https://github.com/verf1x/smooth.git
+cd smooth
+cargo build --release --locked -p smooth-shell
+.\target\release\smooth.exe --try
+```
+
+If Smooth is already running, quit it first. To keep this fork, skip upstream updates in the app. Installing an upstream release replaces the Liquid Glass build.
+
+## Original Smooth documentation
+
+The images and feature guide below come from the upstream project.
+
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
@@ -88,7 +113,7 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest). It is one file:
+Use the `smooth.exe` you built above. The [upstream releases](https://github.com/fursonek/smooth/releases/latest) use the original appearance.
 
 ```
 smooth.exe --try        beside the Windows taskbar, no keys taken

@@ -48,30 +48,30 @@ impl GlassStyle {
         // Bake two opposing light sources into a scalable, premultiplied glass edge.
         let inset = (10.0 * scale).round();
         let n = 2 * inset as u32 + 2;
-        let mut pixels = Vec::with_capacity((n*n*4) as usize);
+        let mut pixels = Vec::with_capacity((n * n * 4) as usize);
         for y in 0..n {
             for x in 0..n {
                 let axis = |v: u32| {
                     let d = v as f32 + 0.5 - n as f32 * 0.5;
                     d.signum() * (d.abs() - 1.0).max(0.0)
                 };
-                let (dx,dy) = (axis(x),axis(y));
+                let (dx, dy) = (axis(x), axis(y));
                 let dist = dx.hypot(dy);
-                let depth = ((inset-dist)/scale).max(0.0);
+                let depth = ((inset - dist) / scale).max(0.0);
                 let angle = (dx * 0.72 + dy * 0.694) / dist.max(1.0);
                 let light = angle.abs().powi(5);
-                let band = |x: f32, w: f32| (-((depth-x)/w).powi(2)).exp();
-                let glint = (0.18 + 0.65*light)*band(0.85,0.88);
-                let caustic = (0.04+0.20*light)*band(3.0+1.4*light,1.8);
-                let shade = (0.04+0.10*(1.0-light))*band(2.4,1.4);
-                let a = (glint+caustic+shade).min(1.0);
-                let channel = |m:f32| ((glint+caustic*m).min(a)*255.0).round() as u8;
-                let hue = (dx-dy)/dist.max(1.0)*0.20;
-                pixels.extend_from_slice(&[channel(0.80+hue),channel(0.81),channel(0.80-hue),(a*255.0).round() as u8]);
+                let band = |x: f32, w: f32| (-((depth - x) / w).powi(2)).exp();
+                let glint = (0.18 + 0.65 * light) * band(0.85, 0.88);
+                let caustic = (0.04 + 0.20 * light) * band(3.0 + 1.4 * light, 1.8);
+                let shade = (0.04 + 0.10 * (1.0 - light)) * band(2.4, 1.4);
+                let a = (glint + caustic + shade).min(1.0);
+                let channel = |m: f32| ((glint + caustic * m).min(a) * 255.0).round() as u8;
+                let hue = (dx - dy) / dist.max(1.0) * 0.20;
+                pixels.extend_from_slice(&[channel(0.80 + hue), channel(0.81), channel(0.80 - hue), (a * 255.0).round() as u8]);
             }
         }
         let layer = gfx.layer()?;
-        layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n,n,&pixels))?;
+        layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &pixels))?;
         layer.stretch()?;
         let bevel = gfx.compositor.CreateNineGridBrush()?;
         bevel.SetInsets(inset)?;
@@ -249,17 +249,20 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        let live = matches!(s.backdrop,Backdrop::Live);
-        self.backdrop.SetOpacity(if live && !panel {0.54} else {1.0})?;
-        let light = if p.dark {0.035} else {0.09};
-        for (at,col) in [(0.0,p.tint.0.mix(Color::WHITE,light)),(0.23,p.tint.0.mix(Color::WHITE,light*0.22)),
-            (0.62,p.tint.0),(0.92,p.tint.1),(1.0,p.tint.1.mix(Color::WHITE,light*0.54))] {
+        let live = matches!(s.backdrop, Backdrop::Live);
+        self.backdrop.SetOpacity(if live && !panel { 0.54 } else { 1.0 })?;
+        let light = if p.dark { 0.035 } else { 0.09 };
+        for (at, col) in
+            [(0.0, p.tint.0.mix(Color::WHITE, light)), (0.23, p.tint.0.mix(Color::WHITE, light * 0.22)), (0.62, p.tint.0), (0.92, p.tint.1), (1.0, p.tint.1.mix(Color::WHITE, light * 0.54))]
+        {
             let color = if panel && live {
-                col.alpha(if p.dark {0.51 + 0.29*col.a} else {0.38 + 0.39*col.a})
+                col.alpha(if p.dark { 0.51 + 0.29 * col.a } else { 0.38 + 0.39 * col.a })
             } else if live {
-                col.alpha(col.a * if p.dark {0.42} else {0.34})
-            } else {col};
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at,ui_color(color))?)?;
+                col.alpha(col.a * if p.dark { 0.42 } else { 0.34 })
+            } else {
+                col
+            };
+            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(color))?)?;
         }
         self.tint.SetBrush(&tint)?;
         self.bevel.SetBrush(&s.bevel)?;
@@ -269,8 +272,8 @@ impl Glass {
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         rim.SetEndPoint(Vector2 { X: 0.18, Y: 1.0 })?;
         let strength = if p.dark { 0.20 } else { 0.32 };
-        for (at,a) in [(0.0,0.96),(0.18,0.62),(0.48,0.14),(0.72,0.26),(1.0,0.86)] {
-            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at,ui_color(Color::WHITE.alpha(strength*a)))?)?;
+        for (at, a) in [(0.0, 0.96), (0.18, 0.62), (0.48, 0.14), (0.72, 0.26), (1.0, 0.86)] {
+            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(strength * a)))?)?;
         }
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 

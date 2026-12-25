@@ -392,10 +392,10 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         Drawn::Liquid(dark) => {
             let w = Color::WHITE;
-            let q = r.h*0.5;
-            let base = if *dark {w} else {Color::BLACK};
-            p.fill_gradient(r,q,&[(0.0,w.alpha(0.14)),(0.45,base.alpha(0.045)),(1.0,w.alpha(0.09))],false);
-            p.stroke(r,q,0.55,w.alpha(0.15));
+            let q = r.h * 0.5;
+            let base = if *dark { w } else { Color::BLACK };
+            p.fill_gradient(r, q, &[(0.0, w.alpha(0.14)), (0.45, base.alpha(0.045)), (1.0, w.alpha(0.09))], false);
+            p.stroke(r, q, 0.55, w.alpha(0.15));
         }
         // Four drops around a point.
         Drawn::Mark => {

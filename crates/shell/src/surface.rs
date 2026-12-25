@@ -182,7 +182,9 @@ impl Body {
         if to == self.scroll {
             return Ok(());
         }
-        for layer in self.strips.values(){layer.clear_lens()?;}
+        for layer in self.strips.values() {
+            layer.clear_lens()?;
+        }
         self.scroll = to;
         self.paint(cx, w, false)?;
         glide(&self.scroller, 0.0, -(to * cx.scale).round(), spring)?;
@@ -221,8 +223,8 @@ pub const STEP: f32 = 6.0;
 /// One content of the glass. When the content becomes something else, a new page fades in.
 pub struct Page {
     optics: Option<Optics>,
-    pointer_lens: Option<(f32,f32)>,
-    content_size: (f32,f32),
+    pointer_lens: Option<(f32, f32)>,
+    content_size: (f32, f32),
     root: ContainerVisual,
     above: ContainerVisual,
     chrome: Layer,
@@ -254,7 +256,7 @@ impl Page {
         Ok(Page {
             optics: None,
             pointer_lens: None,
-            content_size: (0.0,0.0),
+            content_size: (0.0, 0.0),
             root,
             above,
             chrome,
@@ -294,7 +296,7 @@ impl Page {
             }
         }
         let mut out = Out::default();
-        self.content_size=(at.w,at.h);
+        self.content_size = (at.w, at.h);
         self.chrome.paint(at.w, at.h, k, |p| {
             let mut ui = Ui::new(p, cx.st, cx.ctx);
             views::draw(&mut ui, w);
@@ -303,19 +305,21 @@ impl Page {
         self.out = out;
         self.parts(cx)?;
         self.sprites(cx)?;
-        if matches!(w,What::Island(smooth_core::config::Island::Apps)) && cx.st.cfg.bar.magnify && !cx.motion.reduced {
+        if matches!(w, What::Island(smooth_core::config::Island::Apps)) && cx.st.cfg.bar.magnify && !cx.motion.reduced {
             if self.optics.is_none() {
                 let layer = cx.gfx.layer()?;
                 layer.visual.SetIsVisible(false)?;
                 self.root.Children()?.InsertAtTop(&layer.visual)?;
-                self.optics = Some(Optics {gfx:cx.gfx.clone(),layer,palette:cx.st.pal,k,source:Default::default(),cursor:Default::default()});
+                self.optics = Some(Optics { gfx: cx.gfx.clone(), layer, palette: cx.st.pal, k, source: Default::default(), cursor: Default::default() });
             }
             if let Some(o) = &mut self.optics {
                 o.source.get_mut().clear();
                 o.palette = cx.st.pal;
                 o.k = k;
                 let x = o.cursor.get();
-                if x.is_some() {self.refract(x)?;}
+                if x.is_some() {
+                    self.refract(x)?;
+                }
             }
         } else if let Some(o) = self.optics.take() {
             self.root.Children()?.Remove(&o.layer.visual)?;
@@ -345,7 +349,9 @@ impl Page {
                 }
             }
         }
-        if self.pointer_lens.is_some() {self.pointer_lens(cx,w,self.pointer_lens)?;}
+        if self.pointer_lens.is_some() {
+            self.pointer_lens(cx, w, self.pointer_lens)?;
+        }
         Ok(())
     }
 
@@ -460,7 +466,7 @@ impl Page {
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
-                        if matches!(s.draw,Drawn::Liquid(_)) {
+                        if matches!(s.draw, Drawn::Liquid(_)) {
                             kids.InsertAtBottom(&holder)?;
                         } else {
                             kids.InsertAtTop(&holder)?;
@@ -470,7 +476,7 @@ impl Page {
                     let (holder, l) = live.pic.as_ref().unwrap();
                     if fresh || changed || l.stale() {
                         // Twice the pixels where the picture may grow.
-                        let more = if s.magnify || matches!(s.draw,Drawn::Liquid(_)) { 2.0 } else { 1.0 };
+                        let more = if s.magnify || matches!(s.draw, Drawn::Liquid(_)) { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
                             draw_sprite(p, &cx.st.pal, &s.draw, a)
@@ -481,7 +487,7 @@ impl Page {
                     }
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if matches!(s.draw,Drawn::Mark | Drawn::Liquid(_)) { r.h / 2.0 } else { self.ground(cx, r.h) };
+                        let ground = if matches!(s.draw, Drawn::Mark | Drawn::Liquid(_)) { r.h / 2.0 } else { self.ground(cx, r.h) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
@@ -493,18 +499,18 @@ impl Page {
                     if self.held.as_deref() != Some(&s.key) {
                         glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                     }
-                    if !fresh && matches!(s.draw,Drawn::Liquid(_)) && !cx.motion.reduced {
+                    if !fresh && matches!(s.draw, Drawn::Liquid(_)) && !cx.motion.reduced {
                         let distance = (live.sprite.r.x - s.r.x).abs();
                         if distance > 1.0 {
                             let stretch = (distance / 240.0).min(0.42);
-                            for (name,peak) in [(h!("Scale.X"),1.0+stretch),(h!("Scale.Y"),1.0-stretch*0.36)] {
+                            for (name, peak) in [(h!("Scale.X"), 1.0 + stretch), (h!("Scale.Y"), 1.0 - stretch * 0.36)] {
                                 let key = cx.gfx.compositor.CreateScalarKeyFrameAnimation()?;
-                                key.InsertKeyFrame(0.0,1.0)?;
-                                key.InsertKeyFrame(0.32,peak)?;
-                                key.InsertKeyFrame(0.76,1.0-(peak-1.0)*0.14)?;
-                                key.InsertKeyFrame(1.0,1.0)?;
+                                key.InsertKeyFrame(0.0, 1.0)?;
+                                key.InsertKeyFrame(0.32, peak)?;
+                                key.InsertKeyFrame(0.76, 1.0 - (peak - 1.0) * 0.14)?;
+                                key.InsertKeyFrame(1.0, 1.0)?;
                                 key.SetDuration(smooth_compose::glass::span(cx.motion.popover().max(Duration::from_millis(100))))?;
-                                l.visual.StartAnimation(name,&key)?;
+                                l.visual.StartAnimation(name, &key)?;
                             }
                         }
                     }
@@ -674,7 +680,7 @@ impl Page {
 
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
         let k = cx.scale;
-        let p = if self.optics.is_some() {None} else {p};
+        let p = if self.optics.is_some() { None } else { p };
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.r, s.glow?))));
         let (time, spring) = (cx.motion.content_in().mul_f32(0.6), cx.motion.feedback());
         // Within a list the highlight slides, across the page it does not.
@@ -896,19 +902,21 @@ struct Optics {
 fn bend(src: &[u8], w: usize, h: usize, x: f32, rx: f32, ry: f32) -> Vec<u8> {
     let mut dst = src.to_vec();
     let cy = h as f32 * 0.5;
-    let left = (x-rx).max(0.0) as usize;
-    let right = ((x+rx).ceil() as usize).min(w);
+    let left = (x - rx).max(0.0) as usize;
+    let right = ((x + rx).ceil() as usize).min(w);
     for j in 0..h {
         let dy = j as f32 + 0.5 - cy;
         for i in left..right {
             let dx = i as f32 + 0.5 - x;
-            let r2 = (dx/rx).powi(2) + (dy/ry).powi(2);
-            if r2 >= 1.0 { continue; }
+            let r2 = (dx / rx).powi(2) + (dy / ry).powi(2);
+            if r2 >= 1.0 {
+                continue;
+            }
             // Inverse mapping: magnify inside and return to unity at the boundary.
-            let power = (1.0-r2) * (0.47 + 0.57*r2);
-            let offset=(j*w+i)*4;
-            let pixel=smooth_compose::gfx::prism(src,w,h,i,j,dx,dy,r2,power,0.74);
-            dst[offset..offset+4].copy_from_slice(&pixel);
+            let power = (1.0 - r2) * (0.47 + 0.57 * r2);
+            let offset = (j * w + i) * 4;
+            let pixel = smooth_compose::gfx::prism(src, w, h, i, j, dx, dy, r2, power, 0.74);
+            dst[offset..offset + 4].copy_from_slice(&pixel);
         }
     }
     dst
@@ -916,73 +924,79 @@ fn bend(src: &[u8], w: usize, h: usize, x: f32, rx: f32, ry: f32) -> Vec<u8> {
 
 impl Page {
     pub fn refract(&self, x: Option<f32>) -> Result<()> {
-        let Some(o) = &self.optics else {return Ok(())};
-        let Some(x) = x.filter(|_|self.held.is_none()) else {
+        let Some(o) = &self.optics else { return Ok(()) };
+        let Some(x) = x.filter(|_| self.held.is_none()) else {
             o.cursor.set(None);
             self.above.SetIsVisible(true)?;
             return o.layer.visual.SetIsVisible(false);
         };
-        let (w,h) = (self.size.w as usize*2,self.size.h as usize*2);
-        if w<4 || h<4 {return Ok(())}
-        let k = 2.0*o.k;
-        let ry = h as f32*0.47;
-        let rx = (ry*1.49).min(w as f32*0.48);
-        let x = (x*k).clamp(rx,w as f32-rx);
-        if o.cursor.get()==Some(x/k) && !o.source.borrow().is_empty(){return Ok(())}
+        let (w, h) = (self.size.w as usize * 2, self.size.h as usize * 2);
+        if w < 4 || h < 4 {
+            return Ok(());
+        }
+        let k = 2.0 * o.k;
+        let ry = h as f32 * 0.47;
+        let rx = (ry * 1.49).min(w as f32 * 0.48);
+        let x = (x * k).clamp(rx, w as f32 - rx);
+        if o.cursor.get() == Some(x / k) && !o.source.borrow().is_empty() {
+            return Ok(());
+        }
         if o.source.borrow().is_empty() {
-            let pixels = o.gfx.offscreen(w as u32,h as u32,k,|p|{
+            let pixels = o.gfx.offscreen(w as u32, h as u32, k, |p| {
                 for s in &self.out.sprites {
-                    if !matches!(s.draw,Drawn::Liquid(_)) {
-                        draw_sprite(p,&o.palette,&s.draw,s.r);
+                    if !matches!(s.draw, Drawn::Liquid(_)) {
+                        draw_sprite(p, &o.palette, &s.draw, s.r);
                     }
                 }
             })?;
             o.source.replace(pixels);
         }
-        let warped = bend(&o.source.borrow(),w,h,x,rx,ry);
-        let img = smooth_compose::Bitmap::new(w as u32,h as u32,warped);
-        o.layer.paint(self.size.w,self.size.h,1.0,|p|{
+        let warped = bend(&o.source.borrow(), w, h, x, rx, ry);
+        let img = smooth_compose::Bitmap::new(w as u32, h as u32, warped);
+        o.layer.paint(self.size.w, self.size.h, 1.0, |p| {
             let a = p.area();
-            let lens = rect((x-rx)*0.5,(h as f32*0.5-ry)*0.5,rx,ry);
+            let lens = rect((x - rx) * 0.5, (h as f32 * 0.5 - ry) * 0.5, rx, ry);
             let white = Color::WHITE;
-            let base = if o.palette.dark {white} else {Color::BLACK};
-            p.fill_gradient(lens,ry*0.5,&[(0.0,white.alpha(0.13)),(0.38,base.alpha(0.055)),(0.71,base.alpha(0.028)),(1.0,white.alpha(0.09))],false);
-            p.image_fit(&img,a,1.0);
-            p.stroke(lens,ry*0.5,0.55,white.alpha(0.22));
+            let base = if o.palette.dark { white } else { Color::BLACK };
+            p.fill_gradient(lens, ry * 0.5, &[(0.0, white.alpha(0.13)), (0.38, base.alpha(0.055)), (0.71, base.alpha(0.028)), (1.0, white.alpha(0.09))], false);
+            p.image_fit(&img, a, 1.0);
+            p.stroke(lens, ry * 0.5, 0.55, white.alpha(0.22));
         })?;
         o.layer.visual.SetIsVisible(true)?;
         self.above.SetIsVisible(false)?;
-        o.cursor.set(Some(x/k));
+        o.cursor.set(Some(x / k));
         Ok(())
     }
 }
 
 impl Page {
-    pub fn pointer_lens(&mut self,cx:&Cx,what:&What,at:Option<(f32,f32)>)->Result<()> {
-        let at=at.filter(|_|self.optics.is_none() && !cx.motion.reduced && self.held.is_none());
-        if at.is_none() && self.pointer_lens.is_none(){return Ok(())}
-        let k=cx.scale;
-        let (w,h)=(self.size.w,self.size.h);
-        let point=at.map(|(x,y)| {
-            let r=(30.0*k).min(w*0.47).min(h*0.47);
-            ((x*k).clamp(0.0,w),if h<=50.0*k {h*0.5} else {(y*k).clamp(0.0,h)},r)
+    pub fn pointer_lens(&mut self, cx: &Cx, what: &What, at: Option<(f32, f32)>) -> Result<()> {
+        let at = at.filter(|_| self.optics.is_none() && !cx.motion.reduced && self.held.is_none());
+        if at.is_none() && self.pointer_lens.is_none() {
+            return Ok(());
+        }
+        let k = cx.scale;
+        let (w, h) = (self.size.w, self.size.h);
+        let point = at.map(|(x, y)| {
+            let r = (30.0 * k).min(w * 0.47).min(h * 0.47);
+            ((x * k).clamp(0.0, w), if h <= 50.0 * k { h * 0.5 } else { (y * k).clamp(0.0, h) }, r)
         });
-        self.pointer_lens=at;
-        self.chrome.lens(point,k,true,|p|{
-            p.inner(rect(0.0,0.0,self.content_size.0,self.content_size.1),|p|{
-                let mut ui=Ui::new(p,cx.st,cx.ctx);
-                views::draw(&mut ui,what);
+        self.pointer_lens = at;
+        self.chrome.lens(point, k, true, |p| {
+            p.inner(rect(0.0, 0.0, self.content_size.0, self.content_size.1), |p| {
+                let mut ui = Ui::new(p, cx.st, cx.ctx);
+                views::draw(&mut ui, what);
             })
         })?;
-        if let Some(b)=&self.body {
-            let a=px(b.area,k);
-            for (&index,layer) in &b.strips {
-                let top=index as f32*TILE;
-                let local=point.map(|(x,y,r)|(x-a.x,y-a.y+(b.scroll*k).round()-(top*k).round(),r));
-                layer.lens(local,k,false,|p|{
-                    p.inner(rect(0.0,-top,b.area.w,b.total),|p|{
-                        let mut ui=Ui::new(p,cx.st,cx.ctx);
-                        views::body(&mut ui,what);
+        if let Some(b) = &self.body {
+            let a = px(b.area, k);
+            for (&index, layer) in &b.strips {
+                let top = index as f32 * TILE;
+                let local = point.map(|(x, y, r)| (x - a.x, y - a.y + (b.scroll * k).round() - (top * k).round(), r));
+                layer.lens(local, k, false, |p| {
+                    p.inner(rect(0.0, -top, b.area.w, b.total), |p| {
+                        let mut ui = Ui::new(p, cx.st, cx.ctx);
+                        views::body(&mut ui, what);
                     })
                 })?;
             }
