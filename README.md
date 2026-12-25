@@ -1,6 +1,6 @@
 # Smooth · Liquid Glass
 
-This Windows 11 fork is based on [Smooth v0.4.1](https://github.com/fursonek/smooth/tree/v0.4.1). The changes live on the **liquid-glass** branch.
+This Windows 11 fork tracks [Smooth](https://github.com/fursonek/smooth) and includes upstream changes through [11af355](https://github.com/fursonek/smooth/commit/11af35512a66ec38f15ce5f413b7e8e4745d14c4). The changes live on the **liquid-glass** branch.
 
 Move the pointer across the app bar to see a lens bend nearby icons and split their colors. The lens also follows the pointer over text and icons in Start, Quick Settings and scrolling menus. Expanded panels use stronger background blur for readability. The floating bar keeps its lighter tint and has no outer shadow.
 

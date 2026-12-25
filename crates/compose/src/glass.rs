@@ -209,18 +209,22 @@ impl Glass {
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
-                // Raw blur washes colours out; put some life back.
-                let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                let source = src.cast::<IGraphicsEffectSource>()?;
-                let fx = if panel {
-                    let blurred = Effect::blur(source, (s.shadow_reach * 0.54).clamp(12.0, 40.0));
-                    Effect::saturation(blurred.cast()?, 1.08)
+                if let Ok(behind) = c.CreateHostBackdropBrush() {
+                    // Raw blur washes colours out; put some life back.
+                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                    let source = src.cast::<IGraphicsEffectSource>()?;
+                    let fx = if panel {
+                        let blurred = Effect::blur(source, (s.shadow_reach * 0.54).clamp(12.0, 40.0));
+                        Effect::saturation(blurred.cast()?, 1.08)
+                    } else {
+                        Effect::saturation(source, if p.dark { 1.55 } else { 1.35 })
+                    };
+                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+                    brush.SetSourceParameter(h!("behind"), &behind)?;
+                    self.backdrop.SetBrush(&brush)?;
                 } else {
-                    Effect::saturation(source, if p.dark { 1.55 } else { 1.35 })
-                };
-                let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
-                self.backdrop.SetBrush(&brush)?;
+                    self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
+                }
             }
             Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,

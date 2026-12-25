@@ -94,7 +94,12 @@ impl App {
     }
     fn moved(&mut self, h: isize, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
-        self.last = (self.screens[n].m.x + x, self.screens[n].m.y + y);
+        let pos = (self.screens[n].m.x + x, self.screens[n].m.y + y);
+        self.last = pos;
+        if self.switch_cursor.is_some() && pointer_moved(&mut self.switch_cursor, pos) && matches!(self.hover, Some((_, Slot::Sheet, _))) {
+            // Re-evaluate hover if a synthetic move already cached the spot under the still cursor.
+            self.hover = None;
+        }
         if matches!(self.grab, Grab::Window) {
             return self.haul();
         }
@@ -254,11 +259,13 @@ impl App {
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
-        // Pointing chooses in the switcher.
+        // Pointing chooses in the switcher only after the cursor has moved.
         if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
-            if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
-                self.st.selected = i;
-                self.dirty |= topic::VIEW;
+            if self.switch_cursor.is_none() {
+                if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
+                    self.st.selected = i;
+                    self.dirty |= topic::VIEW;
+                }
             }
         }
         self.previews(hit, spot.map(|s| (s.act, s.tip)));
@@ -268,7 +275,7 @@ impl App {
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
         // Whoever has just called the bar is still looking for something, not pointing at it.
-        let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.depth(s).is_some_and(|d| d <= 3));
+        let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let rest = if calling { 1000 } else { 450 };
         let windows = match &spot {
             Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
@@ -359,6 +366,10 @@ impl App {
             return;
         };
         let place = place.unwrap();
+        // A tray right-click hands focus over on release, after the click is confirmed.
+        if button != Button::Right || !matches!(spot.alt, Act::TrayMenu(_)) {
+            self.resume_tray_input(h);
+        }
         // Using a panel that opened by itself makes it stay, and gives it the keyboard.
         if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_)) {
             self.keep_open(h);
@@ -414,6 +425,7 @@ impl App {
             self.moved(h, x, y);
         }
         let (x, y) = self.screens[n].point(x, y);
+        let monitor = self.screens[n].m.id;
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
         match grab {
@@ -426,7 +438,7 @@ impl App {
                 if hit != Some((slot, Some(place))) || spot.label != label {
                     return;
                 }
-                let at = At { monitor: self.screens[n].m.id, slot, from, x, y };
+                let at = At { monitor, slot, from, x, y };
                 match button {
                     Button::Left => self.act(spot.act, at),
                     Button::Right => {
@@ -465,7 +477,10 @@ impl App {
             Grab::Window => self.drop_window(),
             _ => {}
         }
-        self.point(n, Some((x, y)));
+        // What was pressed may have taken the bar off this screen.
+        if let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) {
+            self.point(n, Some((x, y)));
+        }
     }
     /// The button was released where we could not see it.
     pub fn let_go(&mut self) {
@@ -871,6 +886,7 @@ impl App {
         if let Some((w, slot, p)) = f {
             if let Some(n) = self.index(w) {
                 let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.focus(cx, &s.what.clone(), Some(p)));
+                self.focus_name = self.screens[n].spot(slot, p).map(|s| s.0.label.clone()).unwrap_or_default();
             }
         }
         crate::uia::focused(self);
@@ -895,6 +911,18 @@ impl App {
     }
     /// After repainting: places have new numbers or are gone, and pages may be new.
     pub fn check_focus(&mut self) {
+        // A list changed under its chrome: a place kept by number would be another control.
+        let swapped: Vec<(isize, Slot)> = self.screens.iter_mut().flat_map(|s| s.swapped().into_iter().map(move |slot| (s.input, slot))).collect();
+        if let Some((w, slot, p)) = self.focus.filter(|f| swapped.contains(&(f.0, f.1))) {
+            // The tab that was pressed is still there, and the keyboard goes on from it.
+            let name = self.index(w).and_then(|n| self.screens[n].spot(slot, p)).map(|s| s.0.label.as_str());
+            if name != Some(self.focus_name.as_str()) {
+                self.show_focus(None);
+            }
+        }
+        if self.hover.is_some_and(|h| swapped.contains(&(h.0, h.1))) {
+            self.hover = None;
+        }
         if std::mem::take(&mut self.focus_tray) && self.panel() == Some(&What::Quick(Quick::Main)) && self.shown.menu.is_none() {
             if let Some((n, slot)) = self.front() {
                 let p = self.screens[n].surface(slot).and_then(|s| first_tray(s.page.order().into_iter().filter_map(|p| Some((p, &s.page.spot(p)?.act)))));
@@ -1138,19 +1166,29 @@ impl App {
     }
 
     /// Beside the pointer, far enough for its shadow not to change the colour being picked.
-    pub fn cursor_tip(&mut self, text: String) {
-        let (x, y) = util::cursor();
+    pub fn cursor_tip(&mut self, text: String, x: i32, y: i32) {
         let id = util::monitor_at(x, y);
         let Some(s) = self.screens.iter().find(|s| s.m.id == id) else { return };
         let (ux, uy) = s.point(x - s.m.x, y - s.m.y);
         let side = if ux + 180.0 > s.ctx.w { -90.0 } else { 90.0 };
-        self.shown.tip = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0) });
+        self.shown.picker = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0) });
         self.dirty |= topic::VIEW;
     }
 }
 
 fn first_tray<'a>(mut spots: impl Iterator<Item = (Place, &'a Act)>) -> Option<Place> {
     spots.find_map(|(p, a)| matches!(a, Act::Tray(_)).then_some(p))
+}
+
+fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
+    match *origin {
+        Some(start) if (at.0 - start.0).abs().max((at.1 - start.1).abs()) <= 4 => false,
+        Some(_) => {
+            *origin = None;
+            true
+        }
+        None => true,
+    }
 }
 
 #[cfg(test)]
@@ -1163,5 +1201,16 @@ mod tests {
         assert_eq!(first_tray(controls.into_iter()), None);
         let icons = [(Place::Chrome(1), &Act::Tray(3)), (Place::Chrome(2), &Act::Tray(6))];
         assert_eq!(first_tray(controls.into_iter().chain(icons)), Some(Place::Chrome(1)));
+    }
+
+    #[test]
+    fn switcher_ignores_still_cursor_until_it_moves() {
+        let mut origin = Some((500, 300));
+        assert!(!pointer_moved(&mut origin, (500, 300)));
+        assert!(!pointer_moved(&mut origin, (504, 297)));
+        assert_eq!(origin, Some((500, 300)));
+        assert!(pointer_moved(&mut origin, (505, 300)));
+        assert_eq!(origin, None);
+        assert!(pointer_moved(&mut origin, (500, 300)));
     }
 }
