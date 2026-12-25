@@ -125,6 +125,7 @@ impl App {
                         let place = *place;
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
+                        self.screens[n].magnify(None,self.motion);
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
@@ -217,17 +218,25 @@ impl App {
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
         let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        if let (true, Some((x, _))) = (over_apps, at) {
+            self.screens[n].lens_to(x);
+        }
+        if let (Some((_,slot,_)),Some((x,y)))=(hit,at) {
+            let _=self.screens[n].with(&self.st,self.motion,slot,|cx,s| {
+                s.page.pointer_lens(cx,&s.what,Some((x-s.rect.x,y-s.rect.y)))
+            });
+        }
         if hit == self.hover {
-            if let (true, Some((x, _))) = (over_apps, at) {
-                self.screens[n].lens_to(x);
-            }
             return;
         }
         let was = std::mem::replace(&mut self.hover, hit);
         // Another surface than before: that one loses its highlight.
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
-                let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, None));
+                let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| {
+                    let _=s.page.pointer_lens(cx,&s.what,None);
+                    s.page.hover(cx,None)
+                });
                 if let Slot::Bar(i) = slot {
                     self.screens[k].lift(&self.st, i, false, self.motion);
                 }

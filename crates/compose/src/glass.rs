@@ -1,4 +1,4 @@
-//! A piece of glass: backdrop, tint, rim, shadow and content that all follow one shape.
+//! A piece of glass: backdrop, tint, rim, bevel and content that all follow one shape.
 //!
 //! The shape is five numbers in one property set. Springs run on those numbers inside the
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
@@ -39,43 +39,45 @@ pub enum Backdrop {
 
 pub struct GlassStyle {
     pub backdrop: Backdrop,
-    pub shadow: CompositionNineGridBrush,
+    bevel: CompositionNineGridBrush,
     pub shadow_reach: f32,
 }
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
-        let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
-        let inset = reach + corner;
-        let n = (inset * 2.0) as u32 + 2;
-        let px = shadow_pixels(n, reach, corner, strength);
-        let layer = gfx.layer()?;
-        layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
-        layer.stretch()?;
-        let nine = gfx.compositor.CreateNineGridBrush()?;
-        nine.SetInsets(inset)?;
-        nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
-    }
-}
-
-fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
-    let half = n as f32 / 2.0;
-    let edge = half - reach;
-    let mut out = Vec::with_capacity((n * n * 4) as usize);
-    for y in 0..n {
-        for x in 0..n {
-            let (px, py) = ((x as f32 + 0.5 - half).abs(), (y as f32 + 0.5 - half).abs());
-            let (qx, qy) = (px - edge + corner, py - edge + corner);
-            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
-            // A wide soft fall-off plus a tight contact shadow.
-            let soft = (1.0 - (d / reach + 0.12).clamp(0.0, 1.0)).powi(3) * 0.62;
-            let tight = (1.0 - (d / (reach * 0.22)).clamp(0.0, 1.0)).powi(2) * 0.30;
-            let a = ((soft + tight) * strength).clamp(0.0, 1.0);
-            out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, _strength: f32) -> Result<GlassStyle> {
+        // Bake two opposing light sources into a scalable, premultiplied glass edge.
+        let inset = (10.0 * scale).round();
+        let n = 2 * inset as u32 + 2;
+        let mut pixels = Vec::with_capacity((n*n*4) as usize);
+        for y in 0..n {
+            for x in 0..n {
+                let axis = |v: u32| {
+                    let d = v as f32 + 0.5 - n as f32 * 0.5;
+                    d.signum() * (d.abs() - 1.0).max(0.0)
+                };
+                let (dx,dy) = (axis(x),axis(y));
+                let dist = dx.hypot(dy);
+                let depth = ((inset-dist)/scale).max(0.0);
+                let angle = (dx * 0.72 + dy * 0.694) / dist.max(1.0);
+                let light = angle.abs().powi(5);
+                let band = |x: f32, w: f32| (-((depth-x)/w).powi(2)).exp();
+                let glint = (0.18 + 0.65*light)*band(0.85,0.88);
+                let caustic = (0.04+0.20*light)*band(3.0+1.4*light,1.8);
+                let shade = (0.04+0.10*(1.0-light))*band(2.4,1.4);
+                let a = (glint+caustic+shade).min(1.0);
+                let channel = |m:f32| ((glint+caustic*m).min(a)*255.0).round() as u8;
+                let hue = (dx-dy)/dist.max(1.0)*0.20;
+                pixels.extend_from_slice(&[channel(0.80+hue),channel(0.81),channel(0.80-hue),(a*255.0).round() as u8]);
+            }
         }
+        let layer = gfx.layer()?;
+        layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n,n,&pixels))?;
+        layer.stretch()?;
+        let bevel = gfx.compositor.CreateNineGridBrush()?;
+        bevel.SetInsets(inset)?;
+        bevel.SetSource(layer.brush())?;
+        Ok(GlassStyle { backdrop, bevel, shadow_reach: 34.0 * scale })
     }
-    out
 }
 
 /// Where a piece of glass is, in physical pixels of its overlay. `ax`/`ay` say which point of it
@@ -92,7 +94,8 @@ pub struct Glass {
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
     tint: SpriteVisual,
-    shadow: SpriteVisual,
+    bevel: SpriteVisual,
+
     rim: ShapeVisual,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
@@ -134,12 +137,13 @@ impl Glass {
         geo.StartAnimation(h!("CornerRadius"), &radius)?;
 
         let root = c.CreateContainerVisual()?;
-        let shadow = c.CreateSpriteVisual()?;
+
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
-        for v in [&backdrop, &tint] {
+        let bevel = c.CreateSpriteVisual()?;
+        for v in [&backdrop, &tint, &bevel] {
             v.StartAnimation(h!("Offset"), &pos3)?;
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
@@ -155,11 +159,10 @@ impl Glass {
         line.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0))"))?)?;
         line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Min(g.r, g.h / 2) - 0.5, Min(g.r, g.h / 2) - 0.5)"))?)?;
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
-        shape.SetStrokeThickness(1.0)?;
+        shape.SetStrokeThickness(0.55)?;
         rim.Shapes()?.Append(&shape)?;
-
         let kids = root.Children()?;
-        kids.InsertAtTop(&shadow)?;
+        // All reflections stay inside the clip.
         kids.InsertAtTop(&body)?;
         kids.InsertAtTop(&rim)?;
         kids.InsertAtTop(&above)?;
@@ -170,7 +173,8 @@ impl Glass {
             props,
             backdrop,
             tint,
-            shadow,
+            bevel,
+
             rim,
             content,
             above,
@@ -201,13 +205,19 @@ impl Glass {
         Ok(x)
     }
 
-    pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+    pub fn style(&self, s: &GlassStyle, p: &Palette, panel: bool) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
                 // Raw blur washes colours out; put some life back.
                 let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                let source = src.cast::<IGraphicsEffectSource>()?;
+                let fx = if panel {
+                    let blurred = Effect::blur(source, (s.shadow_reach * 0.54).clamp(12.0, 40.0));
+                    Effect::saturation(blurred.cast()?, 1.08)
+                } else {
+                    Effect::saturation(source, if p.dark { 1.55 } else { 1.35 })
+                };
                 let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
                 brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
                 self.backdrop.SetBrush(&brush)?;
@@ -239,21 +249,32 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
+        let live = matches!(s.backdrop,Backdrop::Live);
+        self.backdrop.SetOpacity(if live && !panel {0.54} else {1.0})?;
+        let light = if p.dark {0.035} else {0.09};
+        for (at,col) in [(0.0,p.tint.0.mix(Color::WHITE,light)),(0.23,p.tint.0.mix(Color::WHITE,light*0.22)),
+            (0.62,p.tint.0),(0.92,p.tint.1),(1.0,p.tint.1.mix(Color::WHITE,light*0.54))] {
+            let color = if panel && live {
+                col.alpha(if p.dark {0.51 + 0.29*col.a} else {0.38 + 0.39*col.a})
+            } else if live {
+                col.alpha(col.a * if p.dark {0.42} else {0.34})
+            } else {col};
+            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at,ui_color(color))?)?;
+        }
         self.tint.SetBrush(&tint)?;
+        self.bevel.SetBrush(&s.bevel)?;
+        self.bevel.SetOpacity(if p.dark { 0.04 } else { 0.07 })?;
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
+        rim.SetEndPoint(Vector2 { X: 0.18, Y: 1.0 })?;
+        let strength = if p.dark { 0.20 } else { 0.32 };
+        for (at,a) in [(0.0,0.96),(0.18,0.62),(0.48,0.14),(0.72,0.26),(1.0,0.86)] {
+            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at,ui_color(Color::WHITE.alpha(strength*a)))?)?;
+        }
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
-        self.shadow.SetBrush(&s.shadow)?;
-        let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
-        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+        Ok(())
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

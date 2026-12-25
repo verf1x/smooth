@@ -102,17 +102,12 @@ fn light(c: &Compositor, col: Color) -> Result<CompositionRadialGradientBrush> {
     Ok(b)
 }
 
-/// Something in the air above everything else, with its shadow. `w` and `h` as they are on the screen.
+/// Something in the air above everything else, without a shadow. `w` and `h` as they are on the screen.
 fn afloat(gfx: &Rc<Gfx>, w: f32, h: f32, k: f32, draw: impl Fn(&mut Painter)) -> Result<ContainerVisual> {
     let c = &gfx.compositor;
     let l = gfx.layer()?;
     l.paint(w / k, h / k, k, draw)?;
-    let shadow = c.CreateDropShadow()?;
-    shadow.SetMask(l.brush())?;
-    shadow.SetBlurRadius(26.0 * k)?;
-    shadow.SetOffset(Vector3 { X: 0.0, Y: 8.0 * k, Z: 0.0 })?;
-    shadow.SetOpacity(0.45)?;
-    l.visual.SetShadow(&shadow)?;
+
     let v = c.CreateContainerVisual()?;
     v.Children()?.InsertAtTop(&l.visual)?;
     Ok(v)
